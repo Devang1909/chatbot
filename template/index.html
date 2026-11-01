@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>RAG PDF Chatbot</title>
+   <link rel="stylesheet"
+      href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+
+    <header class="navbar">
+        <div class="logo">📚 PDF Assistant</div>
+        <span class="online-status">● AI Assistant</span>
+    </header>
+
+    <main class="container">
+
+        <!-- Left Panel -->
+        <aside class="sidebar">
+            <h2>Your Document</h2>
+            <p class="subtitle">Upload a PDF to get started</p>
+
+            <label for="pdfFile" class="upload-box">
+                <div class="upload-icon">📄</div>
+                <h3>Upload your PDF</h3>
+                <p>Click here to select a file</p>
+                <span>PDF files only</span>
+            </label>
+
+            <input type="file" id="pdfFile" accept=".pdf">
+
+            <p id="fileName" class="file-name">No file selected</p>
+
+            <button id="uploadBtn" class="process-btn">
+                Process PDF
+            </button>
+
+            <p id="uploadStatus" class="status"></p>
+
+            <div class="instructions">
+                <h3>How to use</h3>
+                <p>① Upload your PDF document</p>
+                <p>② Process the document</p>
+                <p>③ Ask questions about your PDF</p>
+            </div>
+        </aside>
+
+        <!-- Right Panel -->
+        <section class="chat-section">
+            <div class="chat-header">
+                <div>
+                    <h2>Chat with your PDF</h2>
+                    <p>Ask questions about your document</p>
+                </div>
+                <button id="clearBtn" class="clear-btn">Clear Chat</button>
+            </div>
+
+            <div id="chatMessages" class="chat-messages">
+                <div class="message bot-message">
+                    <div class="avatar">🤖</div>
+                    <div class="message-content">
+                        <strong>AI Assistant</strong>
+                        <p>Hello! 👋</p>
+                        <p>Upload your PDF and ask me anything about it.</p>
+                    </div>
+                </div>
+
+                <div class="welcome-card">
+                    <h3>💡 Try asking</h3>
+                    <button class="suggestion">
+                        Summarize this document
+                    </button>
+                    <button class="suggestion">
+                        What are the main topics?
+                    </button>
+                    <button class="suggestion">
+                        Explain this document in simple words
+                    </button>
+                </div>
+            </div>
+
+            <form id="questionForm" class="chat-input-area">
+                <input
+                    type="text"
+                    id="questionInput"
+                    placeholder="Ask something about your PDF..."
+                    autocomplete="off"
+                    required
+                >
+                <button type="submit" id="sendBtn">➤</button>
+            </form>
+
+            <p class="footer-note">
+                AI answers may need verification. Check your source document.
+            </p>
+        </section>
+
+    </main>
+
+   <script src="{{ url_for('static', filename='script.js') }}"></script>
+</body>
+</html>

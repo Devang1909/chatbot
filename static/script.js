@@ -106,7 +106,9 @@ function addMessage(text, type) {
 
 
 // Chat demo
-questionForm.addEventListener("submit", function (event) {
+
+// Chat with PDF using Flask API
+questionForm.addEventListener("submit", async function (event) {
 
     event.preventDefault();
 
@@ -114,14 +116,67 @@ questionForm.addEventListener("submit", function (event) {
 
     if (!question) return;
 
+    // Display user's question
     addMessage(question, "user");
 
-    addMessage(
-        "PDF upload is ready. AI question-answer backend is not connected yet.",
-        "bot"
+    questionInput.value = "";
+
+    // Show loading message
+    addMessage("Thinking... Please wait.", "bot");
+
+    const botMessages = chatMessages.querySelectorAll(
+        ".bot-message .message-content p"
     );
 
-    questionInput.value = "";
+    const loadingMessage = botMessages[botMessages.length - 1];
+
+    try {
+
+        const response = await fetch("/ask", {
+
+            method: "POST",
+
+            headers: {
+                "Content-Type": "application/json"
+            },
+
+            body: JSON.stringify({
+                question: question
+            })
+
+        });
+
+        const result = await response.json();
+
+        if (!response.ok) {
+            throw new Error(
+                result.error || "Unable to get answer"
+            );
+        }
+
+        // Display AI answer
+        loadingMessage.textContent = result.answer;
+
+        // Display source filenames if available
+        if (result.sources && result.sources.length > 0) {
+
+            const source = document.createElement("small");
+
+            source.textContent =
+                "Sources: " + result.sources.join(", ");
+
+            loadingMessage.parentElement.appendChild(source);
+        }
+
+    } catch (error) {
+
+        console.error("Question Error:", error);
+
+        loadingMessage.textContent =
+            "Error: " + error.message;
+
+    }
+
 });
 
 

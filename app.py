@@ -344,6 +344,7 @@ def upload_pdf():
         }), 500
 
 
+
 # =====================================
 # 9. ASK QUESTION API
 # =====================================
@@ -353,12 +354,9 @@ def ask_question():
 
     data = request.get_json(silent=True) or {}
 
-    question = data.get(
-        "question", ""
-    ).strip()
+    question = data.get("question", "").strip()
 
     if not question:
-
         return jsonify({
             "error": "Please enter a question"
         }), 400
@@ -371,7 +369,6 @@ def ask_question():
         total_chunks = collection.count()
 
         if total_chunks == 0:
-
             return jsonify({
                 "error": "Please upload and process a PDF first."
             }), 400
@@ -384,17 +381,17 @@ def ask_question():
 
         # Search relevant PDF chunks
         results = collection.query(
-
-            query_embeddings=[
-                question_embedding
-            ],
-
+            query_embeddings=[question_embedding],
             n_results=min(4, total_chunks)
         )
 
         documents = results["documents"][0]
-
         metadatas = results["metadatas"][0]
+
+        if not documents:
+            return jsonify({
+                "error": "No relevant information found in PDF."
+            }), 404
 
         # Prepare PDF context
         context = "\n\n".join(documents)
@@ -422,23 +419,31 @@ ANSWER:
 """
 
         # Generate answer using Gemini
-        response = client.models.generate_content(
+        try:
 
-            model=GENERATION_MODEL,
-
-            contents=prompt,
-
-            config=types.GenerateContentConfig(
-                temperature=0.2,
-                max_output_tokens=1000
+            response = client.models.generate_content(
+                model=GENERATION_MODEL,
+                contents=prompt,
+                config=types.GenerateContentConfig(
+                    temperature=0.2,
+                    max_output_tokens=1000
+                )
             )
-        )
 
-        answer = response.text
+            answer = response.text
 
-        if not answer:
+            if not answer:
+                answer = "Gemini could not generate an answer."
 
-            answer = "Gemini could not generate an answer."
+        except Exception as e:
+
+            app.logger.exception(
+                "Gemini answer generation failed"
+            )
+
+            return jsonify({
+                "error": str(e)
+            }), 503
 
         # Get source filenames
         sources = list({
@@ -446,13 +451,11 @@ ANSWER:
             for item in metadatas
         })
 
+        # Return answer to frontend
         return jsonify({
-
             "answer": answer,
-
             "sources": sources
-
-        })
+        }), 200
 
     except Exception:
 
@@ -461,10 +464,9 @@ ANSWER:
         )
 
         return jsonify({
-
             "error": "AI could not answer. Check backend terminal."
-
         }), 500
+
 
 
 # =====================================

@@ -5,7 +5,8 @@ from pypdf import PdfReader
 from google import genai
 from google.genai import types
 from dotenv import load_dotenv
-
+import time
+from google.genai import errors
 import chromadb
 import os
 import re
@@ -56,7 +57,7 @@ print("ENV FILE FOUND:", os.path.isfile(ENV_FILE))
 print("API KEY LOADED:", bool(GEMINI_API_KEY))
 
 # Gemini models
-GENERATION_MODEL = "gemini-3.8-flash"
+GENERATION_MODEL = "gemini-3.5-flash-lite"
 EMBEDDING_MODEL = "gemini-embedding-001"
 
 EMBEDDING_DIMENSION = 768
@@ -363,108 +364,112 @@ def ask_question():
 
     try:
 
-        check_gemini()
+        print("STEP 1: Question received")
 
-        # Check uploaded PDF
         total_chunks = collection.count()
+        print("STEP 2: Total chunks:", total_chunks)
 
-        if total_chunks == 0:
-            return jsonify({
-                "error": "Please upload and process a PDF first."
-            }), 400
-
-        # Generate question embedding
         question_embedding = generate_embeddings(
             [question],
             "QUESTION_ANSWERING"
         )[0]
 
-        # Search relevant PDF chunks
+        print("STEP 3: Embedding generated")
+
         results = collection.query(
             query_embeddings=[question_embedding],
             n_results=min(4, total_chunks)
         )
 
+        print("STEP 4: ChromaDB search completed")
+
         documents = results["documents"][0]
         metadatas = results["metadatas"][0]
+        print("STEP 5: Documents retrieved:", len(documents))
 
-        if not documents:
-            return jsonify({
-                "error": "No relevant information found in PDF."
-            }), 404
-
+        
         # Prepare PDF context
         context = "\n\n".join(documents)
 
-        # Gemini prompt
+        print("STEP 6: Context prepared")
+
+        # Create Gemini prompt
         prompt = f"""
-You are a PDF question-answer assistant.
+                You are a PDF question-answer assistant.
 
-Answer the user's question using ONLY the
-information provided in the PDF context.
+                Answer the user's question using ONLY the
+                information provided in the PDF context.
 
-If the answer is not available in the PDF,
-clearly say that the PDF does not contain
-the answer.
+                If the answer is not available in the PDF,
+                clearly say that the PDF does not contain
+                the answer.
 
-Do not invent information.
+                Do not invent information.
 
-PDF CONTEXT:
-{context}
+                PDF CONTEXT:
+        {context}
 
-USER QUESTION:
-{question}
+        USER QUESTION:
+        {question}
 
-ANSWER:
-"""
+            ANSWER:
+                """
 
-        # Generate answer using Gemini
-        try:
+        print("STEP 7: Sending request to Gemini")
 
-            response = client.models.generate_content(
-                model=GENERATION_MODEL,
-                contents=prompt,
-                config=types.GenerateContentConfig(
-                    temperature=0.2,
-                    max_output_tokens=1000
+        
+# Gemini API with retry mechanism
+
+        response = None
+
+        for attempt in range(3):
+            try:
+                print(f"Gemini API Attempt: {attempt + 1}")
+
+                response = client.models.generate_content(
+                    model=GENERATION_MODEL,
+                    contents=prompt,
+                    config=types.GenerateContentConfig(
+                        temperature=0.2,
+                        max_output_tokens=1000
+                    )
                 )
-            )
+                break
 
-            answer = response.text
+            except errors.APIError as api_error:
+                if api_error.code == 503 and attempt < 2:
+                    wait_time = 2 ** (attempt + 1)
+                    print(
+                        f"Gemini unavailable. Retrying in {wait_time} seconds..."
+                    )
+                    time.sleep(wait_time)
+                else:
+                    raise
 
-            if not answer:
-                answer = "Gemini could not generate an answer."
+        if response is None:
+            raise RuntimeError("Gemini response not received.")
 
-        except Exception as e:
-
-            app.logger.exception(
-                "Gemini answer generation failed"
-            )
-
-            return jsonify({
-                "error": str(e)
-            }), 503
+        answer = response.text or "No answer generated."
 
         # Get source filenames
         sources = list({
             item["filename"]
             for item in metadatas
+            if item and item.get("filename")
         })
 
-        # Return answer to frontend
+        print("STEP 9: Sending answer to frontend")
         return jsonify({
             "answer": answer,
             "sources": sources
         }), 200
 
-    except Exception:
+    except Exception as e:
 
-        app.logger.exception(
-            "Question answering failed"
-        )
+        app.logger.exception("Question answering failed")
 
         return jsonify({
-            "error": "AI could not answer. Check backend terminal."
+            "error": str(e)
         }), 500
 
 
